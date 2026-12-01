@@ -1,5 +1,5 @@
 use crate::widgets;
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use rider_core::trf;
 use std::time::{Duration, Instant};
 
@@ -51,23 +51,26 @@ pub fn banner(ui: &mut Ui, warning: &RestartWarning, device: &str) -> bool {
             let text = trf!("\"{device}\" is restarting this computer", "\"{device}\" bu kompüteri yenidən başladır");
             ui.add(egui::Label::new(widgets::title(&text, 13.5)).wrap());
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                let status = if counting {
-                    let secs = left.as_secs() + 1;
-                    trf!(
-                        "Save your work. Restarts in {secs} s",
-                        "İşinizi yadda saxlayın. {secs} san. sonra yenidən başlayacaq"
-                    )
-                } else {
-                    trf!("Restarting…", "Yenidən başlayır…")
-                };
-                ui.label(RichText::new(status).weak());
-                if counting {
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let status = if counting {
+                let secs = left.as_secs() + 1;
+                trf!(
+                    "Save your work. Restarts in {secs} s",
+                    "İşinizi yadda saxlayın. {secs} san. sonra yenidən başlayacaq"
+                )
+            } else {
+                trf!("Restarting…", "Yenidən başlayır…")
+            };
+            widgets::split_row(
+                ui,
+                |ui| {
+                    ui.label(RichText::new(&status).weak());
+                },
+                |ui| {
+                    if counting {
                         cancel = widgets::danger(ui, rider_core::i18n::tr("Cancel restart", "Ləğv et")).clicked();
-                    });
-                }
-            });
+                    }
+                },
+            );
             ui.add_space(6.0);
             let part = (left.as_secs_f32() / warning.total).clamp(0.0, 1.0);
             let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 3.0), egui::Sense::hover());

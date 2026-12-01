@@ -66,14 +66,70 @@ pub fn card<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
 }
 
 pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.label(self::title(title, 22.0));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), right);
-    });
+    split_row(
+        ui,
+        |ui| {
+            ui.label(self::title(title, 22.0));
+        },
+        right,
+    );
     if !subtitle.is_empty() {
         hint(ui, subtitle);
     }
     ui.add_space(6.0);
+}
+
+#[derive(Clone, Copy)]
+struct RightWidth(f32);
+
+pub fn split_row<R>(ui: &mut Ui, left: impl Fn(&mut Ui), right: impl FnOnce(&mut Ui) -> R) -> R {
+    let id = ui.next_auto_id().with("split_row");
+    let room = ui.available_width();
+    let gap = ui.spacing().item_spacing.x;
+    let left_width = natural_width(ui, &left);
+    let fits = |right: f32| left_width + gap + right <= room;
+    let side_by_side = ui.data(|d| d.get_temp::<RightWidth>(id)).is_none_or(|w| fits(w.0));
+    let (out, right_width) = if side_by_side {
+        ui.horizontal(|ui| {
+            ui.scope(&left);
+            right_aligned(ui, right)
+        })
+        .inner
+    } else {
+        ui.horizontal_wrapped(&left);
+        let wrapping = egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true);
+        ui.allocate_ui_with_layout(vec2(ui.available_width(), 0.0), wrapping, |ui| {
+            let out = right(ui);
+            (out, ui.min_rect().width())
+        })
+        .inner
+    };
+    ui.data_mut(|d| d.insert_temp(id, RightWidth(right_width)));
+    if fits(right_width) != side_by_side {
+        ui.ctx().request_discard("a row switched between one and two lines");
+    }
+    out
+}
+
+fn natural_width(ui: &mut Ui, add: &impl Fn(&mut Ui)) -> f32 {
+    let mut probe = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("split_row_probe")
+            .layout(egui::Layout::left_to_right(egui::Align::Center))
+            .sizing_pass()
+            .invisible(),
+    );
+    probe.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+    add(&mut probe);
+    probe.min_rect().width()
+}
+
+fn right_aligned<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> (R, f32) {
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        let out = add(ui);
+        (out, ui.min_rect().width())
+    })
+    .inner
 }
 
 pub fn section(ui: &mut Ui, icon: &str, title: &str) {
@@ -175,12 +231,13 @@ pub fn avatar(ui: &mut Ui, icon: &str, status: Option<Color32>) {
     }
 }
 
-pub fn dot(ui: &mut Ui, color: Option<Color32>) {
-    let (rect, _) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
+pub fn dot(ui: &mut Ui, color: Option<Color32>) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(vec2(12.0, 12.0), Sense::hover());
     match color {
-        Some(c) => _ = ui.painter().circle_filled(rect.center(), 5.0, c),
-        None => _ = ui.painter().circle_stroke(rect.center(), 4.5, (1.5, GREY)),
-    }
+        Some(c) => ui.painter().circle_filled(rect.center(), 5.0, c),
+        None => ui.painter().circle_stroke(rect.center(), 4.5, (1.5, GREY)),
+    };
+    resp
 }
 
 pub fn pill(ui: &mut Ui, text: &str, color: Color32) {
@@ -291,8 +348,13 @@ pub fn access_choice(ui: &mut Ui, access: &mut rider_core::proto::Access) -> boo
     changed
 }
 
-pub fn nav_item(ui: &mut Ui, icon: &str, text: &str, selected: bool) -> bool {
+pub const MIN_WINDOW: [f32; 2] = [620.0, 440.0];
+pub const NAV_WIDTH: f32 = 220.0;
+pub const NAV_COMPACT_WIDTH: f32 = 56.0;
+
+pub fn nav_item(ui: &mut Ui, icon: &str, text: &str, selected: bool, compact: bool) -> bool {
     let (rect, resp) = ui.allocate_exact_size(vec2(ui.available_width(), 38.0), Sense::click());
+    let resp = if compact { resp.on_hover_text(text) } else { resp };
     resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::Tab, true, selected, text));
     let ctx = ui.ctx().clone();
     let hover = ctx.animate_bool_with_time(resp.id.with("hover"), resp.hovered(), 0.12);
@@ -314,6 +376,10 @@ pub fn nav_item(ui: &mut Ui, icon: &str, text: &str, selected: bool) -> bool {
         p.rect_filled(bar, CornerRadius::same(2), ACCENT);
     }
     let color = if selected { ACCENT } else { ui.visuals().text_color() };
+    if compact {
+        p.text(rect.center(), Align2::CENTER_CENTER, icon, FontId::proportional(16.0), color);
+        return resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked();
+    }
     p.text(rect.left_center() + vec2(16.0, 0.0), Align2::LEFT_CENTER, icon, FontId::proportional(16.0), color);
     p.text(
         rect.left_center() + vec2(44.0, 0.0),
@@ -426,20 +492,29 @@ pub fn ago(then: u64) -> String {
 }
 
 pub fn language_switch(ui: &mut Ui) -> Option<Lang> {
-    let current = rider_core::i18n::lang();
-    let mut picked = None;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let mut order = Lang::ALL;
-        if ui.layout().prefer_right_to_left() {
-            order.reverse();
+        flags(ui)
+    })
+    .inner
+}
+
+pub fn language_switch_vertical(ui: &mut Ui) -> Option<Lang> {
+    ui.vertical_centered(flags).inner
+}
+
+fn flags(ui: &mut Ui) -> Option<Lang> {
+    let current = rider_core::i18n::lang();
+    let mut picked = None;
+    let mut order = Lang::ALL;
+    if ui.layout().prefer_right_to_left() {
+        order.reverse();
+    }
+    for l in order {
+        if flag(ui, l, l == current).clicked() && l != current {
+            picked = Some(l);
         }
-        for l in order {
-            if flag(ui, l, l == current).clicked() && l != current {
-                picked = Some(l);
-            }
-        }
-    });
+    }
     if let Some(l) = picked {
         let _ = rider_core::i18n::save(l);
         ui.ctx().request_repaint();
@@ -507,6 +582,68 @@ pub fn short_fp(hex: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::cell::Cell;
+
+    fn laid_out_row(width: f32) -> (egui::Rect, egui::Rect, egui::Rect) {
+        let ctx = egui::Context::default();
+        let left = Cell::new(egui::Rect::NOTHING);
+        let first = Cell::new(egui::Rect::NOTHING);
+        let second = Cell::new(egui::Rect::NOTHING);
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(width, 400.0));
+        for _ in 0..3 {
+            let input = egui::RawInput { screen_rect: Some(screen), ..Default::default() };
+            let mut output = ctx.run_ui(input, |ui| {
+                egui::CentralPanel::default().show(ui, |ui| {
+                    split_row(
+                        ui,
+                        |ui| {
+                            let r = ui.label(title("Kompüterlər", 22.0)).rect;
+                            if ui.is_visible() {
+                                left.set(r);
+                            }
+                        },
+                        |ui| {
+                            first.set(ui.button("Kompüter əlavə et").rect);
+                            second.set(ui.button("Sürətli qoşulma").rect);
+                        },
+                    );
+                    ui.label("below");
+                });
+            });
+            output.textures_delta.clear();
+        }
+        (left.get(), first.get(), second.get())
+    }
+
+    #[test]
+    fn row_keeps_buttons_beside_text_when_there_is_room() {
+        let (left, first, second) = laid_out_row(700.0);
+        let right = first.union(second);
+        assert!(!left.intersects(right));
+        assert!((left.center().y - right.center().y).abs() < 1.0);
+    }
+
+    #[test]
+    fn row_moves_buttons_below_text_instead_of_overlapping() {
+        let (left, first, second) = laid_out_row(320.0);
+        let right = first.union(second);
+        assert!(!left.intersects(right), "{left:?} overlaps {right:?}");
+        assert!(right.top() >= left.bottom());
+        assert!(right.top() - left.bottom() < 20.0, "{right:?} drifted away from {left:?}");
+        assert!(left.left() >= 0.0 && right.left() >= 0.0);
+    }
+
+    #[test]
+    fn row_wraps_buttons_that_do_not_fit_one_line() {
+        let width = 200.0;
+        let (left, first, second) = laid_out_row(width);
+        for button in [first, second] {
+            assert!(button.left() >= 0.0 && button.right() <= width, "{button:?} leaves the window");
+            assert!(button.top() >= left.bottom());
+            assert!(button.top() - left.bottom() < 60.0, "{button:?} drifted away from {left:?}");
+        }
+        assert!(!first.intersects(second));
+    }
 
     #[test]
     fn ages_read_naturally() {

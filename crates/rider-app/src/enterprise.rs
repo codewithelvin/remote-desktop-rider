@@ -680,29 +680,30 @@ impl Enterprise {
         dir: &Directory,
         edits: &mut Vec<DirEdit>,
     ) {
-        ui.horizontal(|ui| {
+        let heading = |ui: &mut Ui| {
             ui.label(widgets::title(title, 15.0));
             if !list.is_empty() {
                 let on = list.iter().filter(|c| c.online).count();
                 let text = trf!("{} of {} online", "{} / {} onlayn", on, list.len());
                 widgets::pill(ui, &text, if on > 0 { GREEN } else { GREY });
             }
-            if self.picked.is_empty() {
-                return;
+        };
+        if self.picked.is_empty() {
+            ui.horizontal(heading);
+            return;
+        }
+        widgets::split_row(ui, heading, |ui| {
+            if ui.button(tr("Clear", "Təmizlə")).clicked() {
+                self.picked.clear();
             }
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.button(tr("Clear", "Təmizlə")).clicked() {
+            let picked = self.picked_in(list);
+            ui.menu_button(format!("{} ▾", tr("Move to", "Köçür")), |ui| {
+                if let Some(MoveTo(room)) = move_menu(ui, dir) {
+                    edits.push(DirEdit::Place { computers: picked.clone(), room });
                     self.picked.clear();
                 }
-                let picked = self.picked_in(list);
-                ui.menu_button(format!("{} ▾", tr("Move to", "Köçür")), |ui| {
-                    if let Some(MoveTo(room)) = move_menu(ui, dir) {
-                        edits.push(DirEdit::Place { computers: picked.clone(), room });
-                        self.picked.clear();
-                    }
-                });
-                ui.label(RichText::new(trf!("{} selected", "{} seçilib", self.picked.len())).color(ACCENT));
             });
+            ui.label(RichText::new(trf!("{} selected", "{} seçilib", self.picked.len())).color(ACCENT));
         });
     }
 
