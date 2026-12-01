@@ -1,5 +1,5 @@
 use crate::widgets;
-use eframe::egui::{self, Align, Layout, RichText, Ui};
+use eframe::egui::{self, RichText, Ui};
 use rider_core::i18n::tr;
 use rider_core::trf;
 use std::time::{Duration, Instant};
@@ -72,12 +72,13 @@ pub fn banner(ui: &mut Ui, ask: &TunnelAsk, device: &str) -> Option<bool> {
                 "İcazə versəniz, seans bitənədək öz kompüterlərindən bu ünvana qoşula biləcəklər.",
             ));
             ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                ui.label(
-                    RichText::new(trf!("Denied by itself in {} s", "{} san. sonra rədd ediləcək", left.as_secs() + 1))
-                        .weak(),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let countdown = trf!("Denied by itself in {} s", "{} san. sonra rədd ediləcək", left.as_secs() + 1);
+            widgets::split_row(
+                ui,
+                |ui| {
+                    ui.label(RichText::new(&countdown).weak());
+                },
+                |ui| {
                     if ui.button(tr("Deny", "Rədd et")).clicked() {
                         choice = Some(false);
                     }
@@ -88,8 +89,8 @@ pub fn banner(ui: &mut Ui, ask: &TunnelAsk, device: &str) -> Option<bool> {
                     if ui.add(allow).clicked() {
                         choice = Some(true);
                     }
-                });
-            });
+                },
+            );
             ui.add_space(6.0);
             let part = (left.as_secs_f32() / ask.total).clamp(0.0, 1.0);
             let (bar, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 3.0), egui::Sense::hover());

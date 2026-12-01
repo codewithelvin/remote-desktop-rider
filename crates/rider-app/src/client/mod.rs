@@ -323,6 +323,22 @@ impl ClientApp {
                     }
                 }
             }
+            Ok("wake-az") => {
+                rider_core::i18n::set_current(rider_core::i18n::Lang::Az);
+                let fingerprint = "cd".repeat(32);
+                self.cfg.server = rider_core::rendezvous::ServerRef::new("rdr.example.com", &"ab".repeat(32)).ok();
+                self.cfg.hosts = vec![KnownHost {
+                    name: "MY WORK LAPTOP".into(),
+                    addr: String::new(),
+                    fingerprint: fingerprint.clone(),
+                    last_connected: Some(rider_core::now_us() / 1_000_000 - 90_000),
+                    wake: vec!["00:11:22:33:44:55".into()],
+                }];
+                self.polling = true;
+                self.online.insert(fingerprint.clone(), false);
+                self.saved_pins.insert(fingerprint.clone());
+                self.waking.insert(fingerprint, Wake::Sent(rider_client::WakeOutcome::Helpers(0)));
+            }
             Ok("add") => self.open_add(),
             Ok("quick") => self.open_quick(),
             Ok(s) if s.starts_with("update-") => self.updater.preview(&s["update-".len()..]),
@@ -939,12 +955,13 @@ impl eframe::App for ClientApp {
         if self.session_page(ui) {
             return;
         }
+        let compact = ui.max_rect().width() < widgets::MIN_WINDOW[0];
         egui::Panel::left("nav")
-            .exact_size(220.0)
+            .exact_size(if compact { widgets::NAV_COMPACT_WIDTH } else { widgets::NAV_WIDTH })
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::new().fill(side).inner_margin(egui::Margin::symmetric(10, 0)))
-            .show(ui, |ui| self.sidebar(ui));
+            .show(ui, |ui| self.sidebar(ui, compact));
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(28, 22)))
             .show(ui, |ui| {

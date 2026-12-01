@@ -48,7 +48,7 @@ fn main() -> eframe::Result {
         .with_title(title)
         .with_icon(egui::IconData { rgba: rider_core::icon::rgba(64), width: 64, height: 64 })
         .with_inner_size(size)
-        .with_min_inner_size([620.0, 440.0])
+        .with_min_inner_size(widgets::MIN_WINDOW)
         .with_app_id("remote-desktop-rider");
     if hidden {
         viewport = viewport.with_position([-32000.0, -32000.0]);

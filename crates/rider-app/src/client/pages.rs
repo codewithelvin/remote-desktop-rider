@@ -7,16 +7,23 @@ use rider_client::WakeOutcome;
 use rider_core::rendezvous::ServerRef;
 
 impl ClientApp {
-    pub(super) fn sidebar(&mut self, ui: &mut Ui) {
+    pub(super) fn sidebar(&mut self, ui: &mut Ui, compact: bool) {
         ui.add_space(14.0);
-        ui.horizontal(|ui| {
-            ui.add_space(6.0);
+        let brand = |ui: &mut Ui| {
             if let Some(logo) = &self.logo {
                 ui.add(egui::Image::new((logo.id(), vec2(28.0, 28.0))));
             }
-            let room = ui.available_width() - 2.0;
-            ui.label(widgets::title_fit(ui, "Remote Desktop Rider", 15.0, room));
-        });
+        };
+        if compact {
+            ui.vertical_centered(brand);
+        } else {
+            ui.horizontal(|ui| {
+                ui.add_space(6.0);
+                brand(ui);
+                let room = ui.available_width() - 2.0;
+                ui.label(widgets::title_fit(ui, "Remote Desktop Rider", 15.0, room));
+            });
+        }
         ui.add_space(18.0);
         for (tab, ic, text) in [
             (Tab::Computers, icon::PC, tr("Computers", "Kompüterlər")),
@@ -30,26 +37,38 @@ impl ClientApp {
             if tab == Tab::Enterprise && self.cfg.enterprise.is_none() && self.tab != Tab::Enterprise {
                 continue;
             }
-            if widgets::nav_item(ui, ic, text, self.tab == tab) && self.tab != tab {
+            if widgets::nav_item(ui, ic, text, self.tab == tab, compact) && self.tab != tab {
                 self.tab = tab;
                 self.page_since = ui.input(|i| i.time);
             }
         }
+        let (color, status) = match (&self.cfg.server, &self.server_error) {
+            (None, _) => (None, tr("Local network only", "Yalnız yerli şəbəkə")),
+            (Some(_), Some(_)) => (Some(AMBER), tr("Server offline", "Server əlçatmazdır")),
+            (Some(_), None) if self.polled.is_none() && !self.cfg.hosts.is_empty() => {
+                (Some(GREY), tr("Server…", "Server…"))
+            }
+            (Some(_), None) => (Some(GREEN), tr("Server online", "Server aktivdir")),
+        };
+        let version = format!("{} {}", tr("Version", "Versiya"), env!("CARGO_PKG_VERSION"));
+        if compact {
+            ui.with_layout(Layout::bottom_up(Align::Center), |ui| {
+                ui.add_space(12.0);
+                widgets::dot(ui, color).on_hover_text(format!(
+                    "{status}
+{version}"
+                ));
+                widgets::language_switch_vertical(ui);
+            });
+            return;
+        }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             ui.add_space(12.0);
-            widgets::hint(ui, &format!("   {} {}", tr("Version", "Versiya"), env!("CARGO_PKG_VERSION")));
+            widgets::hint(ui, &format!("   {version}"));
             ui.horizontal(|ui| {
                 ui.add_space(8.0);
-                let (color, text) = match (&self.cfg.server, &self.server_error) {
-                    (None, _) => (None, tr("Local network only", "Yalnız yerli şəbəkə")),
-                    (Some(_), Some(_)) => (Some(AMBER), tr("Server offline", "Server əlçatmazdır")),
-                    (Some(_), None) if self.polled.is_none() && !self.cfg.hosts.is_empty() => {
-                        (Some(GREY), tr("Server…", "Server…"))
-                    }
-                    (Some(_), None) => (Some(GREEN), tr("Server online", "Server aktivdir")),
-                };
                 widgets::dot(ui, color);
-                ui.add(egui::Label::new(RichText::new(text).weak()).wrap());
+                ui.add(egui::Label::new(RichText::new(status).weak()).wrap());
             });
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
@@ -154,12 +173,15 @@ impl ClientApp {
         let in_session = session.as_ref().is_some_and(|s| s.finished.is_none());
         let mut dismiss = None;
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                widgets::avatar(ui, icon::PC, online.map(|o| if o { GREEN } else { GREY }));
-                ui.add_space(4.0);
-                host_summary(ui, h, online);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| self.host_actions(ui, h, online, in_session));
-            });
+            widgets::split_row(
+                ui,
+                |ui| {
+                    widgets::avatar(ui, icon::PC, online.map(|o| if o { GREEN } else { GREY }));
+                    ui.add_space(4.0);
+                    host_summary(ui, h, online);
+                },
+                |ui| self.host_actions(ui, h, online, in_session),
+            );
             if let Some(line) = &session {
                 ui.add_space(2.0);
                 ui.separator();
@@ -477,45 +499,45 @@ impl ClientApp {
         let version = release.version.to_string();
         let failed = matches!(state, State::Failed { .. });
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
+            let title = match &state {
+                State::Downloading { .. } => trf!("Downloading version {version}", "{version} versiyası yüklənir"),
+                State::Installing(_) => trf!("Installing version {version}", "{version} versiyası quraşdırılır"),
+                State::Failed { .. } => {
+                    trf!("Version {version} could not be installed", "{version} versiyası quraşdırıla bilmədi")
+                }
+                _ => trf!("Version {version} is available", "{version} versiyası mövcuddur"),
+            };
+            let left = |ui: &mut Ui| {
                 let color = if failed { ui.visuals().error_fg_color } else { ACCENT };
                 ui.label(RichText::new(icon::DOWNLOAD).size(18.0).color(color));
-                let title = match &state {
-                    State::Downloading { .. } => trf!("Downloading version {version}", "{version} versiyası yüklənir"),
-                    State::Installing(_) => trf!("Installing version {version}", "{version} versiyası quraşdırılır"),
-                    State::Failed { .. } => {
-                        trf!("Version {version} could not be installed", "{version} versiyası quraşdırıla bilmədi")
-                    }
-                    _ => trf!("Version {version} is available", "{version} versiyası mövcuddur"),
-                };
-                ui.label(RichText::new(title).strong());
+                ui.label(RichText::new(&title).strong());
                 ui.hyperlink_to(tr("What's new", "Yeniliklər"), &release.page);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| match &state {
-                    State::Downloading { done, .. } => {
-                        let pct = *done as f32 * 100.0 / release.size.max(1) as f32;
-                        ui.label(RichText::new(format!("{pct:.0}%")).strong().color(ACCENT));
-                        let of = trf!(
-                            "{} of {}",
-                            "{} / {}",
-                            rider_ui::chat::human_size(*done),
-                            rider_ui::chat::human_size(release.size)
-                        );
-                        ui.label(RichText::new(of).weak());
+            };
+            widgets::split_row(ui, left, |ui| match &state {
+                State::Downloading { done, .. } => {
+                    let pct = *done as f32 * 100.0 / release.size.max(1) as f32;
+                    ui.label(RichText::new(format!("{pct:.0}%")).strong().color(ACCENT));
+                    let of = trf!(
+                        "{} of {}",
+                        "{} / {}",
+                        rider_ui::chat::human_size(*done),
+                        rider_ui::chat::human_size(release.size)
+                    );
+                    ui.label(RichText::new(of).weak());
+                }
+                State::Installing(_) => {
+                    ui.add(egui::Spinner::new().size(16.0));
+                }
+                _ => {
+                    let label = if failed {
+                        tr("Try again", "Yenidən cəhd et")
+                    } else {
+                        tr("Install update", "Yeniləməni quraşdır")
+                    };
+                    if widgets::primary(ui, true, label).clicked() {
+                        self.updater.install(release.clone());
                     }
-                    State::Installing(_) => {
-                        ui.add(egui::Spinner::new().size(16.0));
-                    }
-                    _ => {
-                        let label = if failed {
-                            tr("Try again", "Yenidən cəhd et")
-                        } else {
-                            tr("Install update", "Yeniləməni quraşdır")
-                        };
-                        if widgets::primary(ui, true, label).clicked() {
-                            self.updater.install(release.clone());
-                        }
-                    }
-                });
+                }
             });
             match &state {
                 State::Downloading { done, .. } => {
@@ -803,25 +825,29 @@ struct SessionLine {
 impl SessionLine {
     fn show(&self, ui: &mut Ui) -> Option<u64> {
         let mut dismiss = None;
-        ui.horizontal(|ui| match (self.finished, &self.connected) {
-            (None, None) => {
+        if self.finished.is_some() {
+            widgets::split_row(
+                ui,
+                |ui| widgets::error(ui, &self.error),
+                |ui| {
+                    if ui.small_button(tr("Dismiss", "Bağla")).clicked() {
+                        dismiss = Some(self.id);
+                    }
+                },
+            );
+            return dismiss;
+        }
+        ui.horizontal(|ui| match &self.connected {
+            None => {
                 ui.spinner();
                 ui.label(tr("Connecting…", "Qoşulur…"));
             }
-            (None, Some(route)) => {
+            Some(route) => {
                 widgets::dot(ui, Some(GREEN));
                 ui.label(trf!(
                     "Connected ({route}). The session is open in its own window.",
                     "Qoşulub ({route}). Seans ayrıca pəncərədə açıqdır."
                 ));
-            }
-            (Some(_), _) => {
-                widgets::error(ui, &self.error);
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if ui.small_button(tr("Dismiss", "Bağla")).clicked() {
-                        dismiss = Some(self.id);
-                    }
-                });
             }
         });
         dismiss

@@ -1,6 +1,6 @@
 use crate::sys;
 use crate::widgets::{self, ACCENT, AMBER, Bus, GREEN, GREY, Tx, icon};
-use eframe::egui::{self, Align, Key, Layout, RichText, TextEdit, Ui};
+use eframe::egui::{self, Align, Key, RichText, TextEdit, Ui};
 use rider_client::config::ClientConfig;
 use rider_core::i18n::tr;
 use rider_core::rendezvous::ServerRef;
@@ -568,13 +568,16 @@ impl HostApp {
 
     fn devices_section(&mut self, ui: &mut Ui, info: &Info) {
         widgets::card(ui, |ui| {
-            ui.horizontal(|ui| {
-                widgets::section(
-                    ui,
-                    icon::DEVICES,
-                    tr("Devices that can control this computer", "Bu kompüteri idarə edə bilən cihazlar"),
-                );
-                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            widgets::split_row(
+                ui,
+                |ui| {
+                    widgets::section(
+                        ui,
+                        icon::DEVICES,
+                        tr("Devices that can control this computer", "Bu kompüteri idarə edə bilən cihazlar"),
+                    );
+                },
+                |ui| {
                     let ok = self.idle() && info.pin_set;
                     let add =
                         widgets::primary(ui, ok, &format!("{}   {}", icon::ADD, tr("Add a device", "Cihaz əlavə et")));
@@ -583,8 +586,8 @@ impl HostApp {
                     } else if add.clicked() {
                         self.start_pairing();
                     }
-                });
-            });
+                },
+            );
             if self.devices.is_empty() {
                 widgets::hint(
                     ui,
@@ -597,7 +600,7 @@ impl HostApp {
             let devices = self.devices.clone();
             for d in &devices {
                 ui.separator();
-                ui.horizontal(|ui| {
+                let summary = |ui: &mut Ui| {
                     ui.label(RichText::new(icon::PC).size(16.0).color(ACCENT));
                     ui.vertical(|ui| {
                         ui.label(widgets::title(&d.name, 14.5));
@@ -610,28 +613,27 @@ impl HostApp {
                             &format!("{}{}", widgets::short_fp(&d.fingerprint), added.unwrap_or_default()),
                         );
                     });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        if self.revoke.as_deref() == Some(d.fingerprint.as_str()) {
-                            if widgets::danger(ui, tr("Remove", "Sil")).clicked() {
-                                self.revoke = None;
-                                self.run(
-                                    tr("Removing…", "Silinir…"),
-                                    vec!["revoke".into(), d.fingerprint.clone()],
-                                    None,
-                                    tr("Device removed.", "Cihaz silindi."),
-                                );
-                            }
-                            if ui.button(tr("Cancel", "Ləğv et")).clicked() {
-                                self.revoke = None;
-                            }
-                            ui.label(tr("It will no longer be able to connect.", "O, artıq qoşula bilməyəcək."));
-                        } else if self.busy.is_none()
-                            && widgets::icon_button(ui, icon::DELETE, tr("Remove this device", "Bu cihazı sil"))
-                                .clicked()
-                        {
-                            self.revoke = Some(d.fingerprint.clone());
+                };
+                widgets::split_row(ui, summary, |ui| {
+                    if self.revoke.as_deref() == Some(d.fingerprint.as_str()) {
+                        if widgets::danger(ui, tr("Remove", "Sil")).clicked() {
+                            self.revoke = None;
+                            self.run(
+                                tr("Removing…", "Silinir…"),
+                                vec!["revoke".into(), d.fingerprint.clone()],
+                                None,
+                                tr("Device removed.", "Cihaz silindi."),
+                            );
                         }
-                    });
+                        if ui.button(tr("Cancel", "Ləğv et")).clicked() {
+                            self.revoke = None;
+                        }
+                        ui.label(tr("It will no longer be able to connect.", "O, artıq qoşula bilməyəcək."));
+                    } else if self.busy.is_none()
+                        && widgets::icon_button(ui, icon::DELETE, tr("Remove this device", "Bu cihazı sil")).clicked()
+                    {
+                        self.revoke = Some(d.fingerprint.clone());
+                    }
                 });
             }
         });
@@ -752,14 +754,17 @@ impl HostApp {
         ui.add_space(12.0);
         ui.separator();
         ui.add_space(6.0);
-        ui.horizontal(|ui| {
-            ui.label(widgets::title(tr("Invite code for a new computer", "Yeni kompüter üçün dəvət kodu"), 15.0));
-            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+        widgets::split_row(
+            ui,
+            |ui| {
+                ui.label(widgets::title(tr("Invite code for a new computer", "Yeni kompüter üçün dəvət kodu"), 15.0));
+            },
+            |ui| {
                 if ui.small_button(tr("Hide", "Gizlət")).clicked() {
                     self.invite_code = None;
                 }
-            });
-        });
+            },
+        );
         let Some((code, _)) = &self.invite_code else { return };
         ui.add_space(4.0);
         widgets::big_code(ui, code);
