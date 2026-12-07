@@ -4,6 +4,8 @@ pub mod decoder;
 pub mod encoder;
 #[cfg(windows)]
 mod mf;
+#[cfg(any(windows, test))]
+mod pick;
 #[cfg(any(not(windows), test))]
 pub mod soft;
 

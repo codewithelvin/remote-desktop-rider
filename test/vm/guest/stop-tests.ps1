@@ -1,6 +1,6 @@
 Add-Content C:\rider-test\support.cmd "quit" -ErrorAction SilentlyContinue
 Start-Sleep 2
-$scripts = 'target.ps1', 'support-auto.ps1', 'pattern.ps1', 'motion.ps1', 'tcp-target.ps1', 'pair-auto.ps1', 'tunnel-panel.ps1'
+$scripts = 'target.ps1', 'support-auto.ps1', 'pattern.ps1', 'motion.ps1', 'tcp-target.ps1', 'pair-auto.ps1', 'tunnel-panel.ps1', 'hover.ps1'
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $line = $_.CommandLine; $scripts | Where-Object { $line -like "*$_*" } } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
