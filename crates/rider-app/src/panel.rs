@@ -380,6 +380,7 @@ fn show(how: SHOW_WINDOW_CMD) {
 impl eframe::App for Panel {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        let _links = widgets::OpenLinksAtEnd(ctx.clone());
         self.handle_events(&ctx);
         if self.request.is_some() {
             if ctx.input(|i| i.viewport().close_requested()) {
