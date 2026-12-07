@@ -972,6 +972,7 @@ impl eframe::App for HostApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         sys::smooth_monitor_moves(frame);
         let ctx = ui.ctx().clone();
+        let _links = widgets::OpenLinksAtEnd(ctx.clone());
         self.handle_messages();
         egui::CentralPanel::default()
             .frame(egui::Frame::central_panel(&ctx.global_style()).inner_margin(egui::Margin::symmetric(28, 22)))

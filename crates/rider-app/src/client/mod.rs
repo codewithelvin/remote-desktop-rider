@@ -930,6 +930,7 @@ impl eframe::App for ClientApp {
     fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         sys::smooth_monitor_moves(frame);
         let ctx = ui.ctx().clone();
+        let _links = widgets::OpenLinksAtEnd(ctx.clone());
         if self.hide_in > 0 {
             self.hide_in -= 1;
             if self.hide_in == 0 {

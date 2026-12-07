@@ -79,6 +79,30 @@ pub fn page_header(ui: &mut Ui, title: &str, subtitle: &str, right: impl FnOnce(
     ui.add_space(6.0);
 }
 
+pub struct OpenLinksAtEnd(pub egui::Context);
+
+impl Drop for OpenLinksAtEnd {
+    fn drop(&mut self) {
+        for url in take_links(&self.0) {
+            let _ = rider_ui::files::open_link(&url);
+        }
+    }
+}
+
+fn take_links(ctx: &egui::Context) -> Vec<String> {
+    ctx.output_mut(|o| {
+        let mut urls = Vec::new();
+        o.commands.retain(|c| match c {
+            egui::OutputCommand::OpenUrl(open) => {
+                urls.push(open.url.clone());
+                false
+            }
+            _ => true,
+        });
+        urls
+    })
+}
+
 #[derive(Clone, Copy)]
 struct RightWidth(f32);
 
@@ -613,6 +637,23 @@ mod tests {
             output.textures_delta.clear();
         }
         (left.get(), first.get(), second.get())
+    }
+
+    #[test]
+    fn a_clicked_link_is_taken_for_opening_and_not_left_for_the_window() {
+        let ctx = egui::Context::default();
+        let page = "https://github.com/codewithelvin/remote-desktop-rider/releases/tag/v9.9.0";
+        let taken = std::cell::RefCell::new(Vec::new());
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.ctx().open_url(egui::OpenUrl::new_tab(page));
+            ui.ctx().copy_text("kept".into());
+            taken.replace(take_links(ui.ctx()));
+        });
+        output.textures_delta.clear();
+        assert_eq!(taken.into_inner(), vec![page.to_owned()]);
+        let left = &output.platform_output.commands;
+        assert!(!left.iter().any(|c| matches!(c, egui::OutputCommand::OpenUrl(_))));
+        assert!(left.iter().any(|c| matches!(c, egui::OutputCommand::CopyText(_))), "other commands stay");
     }
 
     #[test]
