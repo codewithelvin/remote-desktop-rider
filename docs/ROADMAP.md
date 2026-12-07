@@ -188,6 +188,21 @@ gradual picture repair) moved to a vote: Discussions #38.
   client (removes ~5–10 ms of CPU conversion per frame).
 - Network emulation tests (latency 50–300 ms, 1–10 % loss, 1–5 Mbps) with
   latency/fps measurements kept in CI history.
+- [x] Pick the hardware encoder by measuring it: when a computer has more than
+      one (for example Intel and NVIDIA in one laptop), each is timed on 20
+      frames and the fastest is kept; it used to be the first one listed.
+- [x] Input-to-picture test (`test/vm/latency.ps1`): mouse move in the viewer
+      until the remote screen's reaction is shown, median under 100 ms.
+
+From comparing TailRemote (2026-12-07), queued, each agreed before it is built:
+
+- [ ] Time each step of a frame (captured, encoded, sent, received, decoded,
+      shown) in the session reports, so a freeze on a slow link can be traced
+      to its step.
+- [ ] H.265 when both computers have hardware for it (same picture with less
+      data on slow links), H.264 otherwise; needs a new protocol version.
+- [ ] Match the remote screen to the viewer window: the remote resolution is
+      changed for the session and restored afterwards, even after a crash.
 
 ## Milestone 5: More features
 
