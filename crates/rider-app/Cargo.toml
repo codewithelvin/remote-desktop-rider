@@ -24,18 +24,18 @@ serde_json.workspace = true
 windows.workspace = true
 raw-window-handle = "0.6"
 windows-service.workspace = true
-eframe = { version = "0.37", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "accesskit", "clipboard"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "accesskit", "clipboard"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "dx12", "wgsl"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-eframe = { version = "0.37", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "accesskit", "clipboard"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "accesskit", "clipboard"] }
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "metal", "wgsl"] }
 security-framework = "3"
-egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 eframe = { version = "0.37", default-features = false, features = ["glow", "default_fonts", "accesskit", "clipboard", "x11", "wayland"] }
-egui = { version = "0.37", default-features = false, features = ["monochrome_emoji_fonts"] }
+egui = { version = "0.38", default-features = false, features = ["monochrome_emoji_fonts"] }
 
 [lints]
 workspace = true
